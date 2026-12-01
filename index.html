@@ -96,6 +96,7 @@ textarea{min-height:70px}
 .ppl label{display:flex;gap:6px;align-items:center;margin:0;padding:8px 12px;border:1px solid var(--line);border-radius:99px;color:var(--ink);font-weight:500;cursor:pointer}
 .ppl input{width:18px;height:18px;min-height:0}
 #lock{position:fixed;inset:0;z-index:20;background:var(--bg);display:none;align-items:center;justify-content:center;padding:24px}#lock form{width:min(380px,100%);color:var(--ink)}#lock svg{color:var(--pri)}
+#docv{position:fixed;inset:0;z-index:15;background:var(--bg);display:none;flex-direction:column}#docv.on{display:flex}.dvh{display:flex;gap:8px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid var(--line);background:var(--card)}.dvh b{flex:1;font:700 16px Archivo;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#dvB{flex:1;overflow:auto;padding:12px;-webkit-overflow-scrolling:touch}#dvB img{display:block;width:100%;max-width:900px;margin:0 auto 12px;background:#fff;border-radius:8px;box-shadow:0 2px 10px #0003}.docs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.btn.doc{background:var(--hot);padding:10px 14px;min-height:40px;font-size:14px}.docbox{border:2px solid var(--hot)}
 #ov{position:fixed;inset:0;background:#0009;display:none;z-index:9;align-items:flex-end;justify-content:center}
 #ov.on{display:flex}
 #dlg{background:var(--card);width:min(640px,100%);max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:20px}
@@ -120,6 +121,7 @@ a{color:var(--pri)}
 <h2>Viaje</h2><p class="sub">Poné la contraseña del grupo. Se pide una sola vez en este teléfono.</p>
 <label for="pw">Contraseña</label><input id="pw" type="password" autocomplete="current-password" autocapitalize="off" required>
 <p id="lockE" style="color:#c62f17;min-height:1.5em;margin:8px 0"></p><button class="btn" style="width:100%">Entrar</button></form></div>
+<div id="docv"><div class="dvh"><b id="dvT"></b><button class="btn" id="dvX">Cerrar</button></div><div id="dvB"></div></div>
 <div id="ov"><div id="dlg"></div></div>
 <div id="toast"></div>
 <script>
@@ -146,7 +148,7 @@ Grecia:{m:"Euro (EUR)",e:"112",p:"C y F · 230 V",tip:"Se suele dejar un 5–10 
 "Hungría":{m:"Forinto (HUF)",e:"112",p:"C y F · 230 V",tip:"10–15 % es lo habitual.",f:"Hola: Szia · Gracias: Köszönöm"},
 Croacia:{m:"Euro (EUR)",e:"112",p:"C y F · 230 V",tip:"Opcional, 10 % en restaurantes.",f:"Hola: Bok · Gracias: Hvala"}};
 
-let S={items:[],checklist:[],config:{}};
+let S={items:[],checklist:[],config:{},docs:[]};
 let DONE={};try{DONE=JSON.parse(localStorage.getItem("viaje-done")||"{}")}catch(e){}
 let TK={},TKX=[];try{TK=JSON.parse(localStorage.getItem("viaje-tk")||"{}");TKX=JSON.parse(localStorage.getItem("viaje-tkx")||"[]")}catch(e){}
 const saveTK=()=>{try{localStorage.setItem("viaje-tk",JSON.stringify(TK));localStorage.setItem("viaje-tkx",JSON.stringify(TKX))}catch(e){}};
@@ -176,6 +178,8 @@ function entries(day){const out=[];
   if(it.date===day)out.push({it,kind:"start",ms:toMs(it.date,it.time||it.sortTime,it.tz),time:it.time,tz:it.tz});
   if(it.endDate&&it.endDate===day&&it.endDate!==it.date)out.push({it,kind:it.type==="hotel"?"checkout":"arrive",ms:toMs(it.endDate,it.endTime,it.endTz||it.tz),time:it.endTime,tz:it.endTz||it.tz});}
  return out.sort((a,b)=>(a.ms||0)-(b.ms||0))}
+const docsOf=it=>(S.docs||[]).filter(x=>x.itemId===it.id);
+const docBtns=ds=>ds.map(x=>`<button class="btn doc" data-doc="${esc(x.id)}">${esc(x.label||"Ver entrada")}</button>`).join("");
 function rowHTML(e,ctx){const it=e.it,now=Date.now();
  const endMs=it.endDate?toMs(it.endDate,it.endTime,it.endTz||it.tz):e.ms+60*60000;
  const past=ctx.isToday&&e.kind==="start"&&endMs<now||ctx.isToday&&e.kind!=="start"&&e.ms<now;
@@ -192,17 +196,20 @@ function rowHTML(e,ctx){const it=e.it,now=Date.now();
  <div class="meta">${meta.map(m=>m).join(" · ")}</div>
  <div class="meta">${esc(whoTxt(it.who))}${it.code?` · Código <span class="code">${esc(it.code)}</span>`:""}</div>
  ${it.notes?`<div class="meta">${esc(it.notes)}</div>`:""}
+ ${docsOf(it).length?`<div class="docs">${docBtns(docsOf(it))}</div>`:""}
  ${it.place?`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(it.place)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Abrir en Maps</a>`:""}
  </div></div>`}
 function splitBanner(day){const sp=S.items.find(it=>it.split&&it.date===day);if(!sp)return"";
  return `<div class="hero split" data-edit="${esc(sp.id)}" style="cursor:pointer"><div class="note">${day===today()?"Hoy":"Este día"} se separa el grupo${sp.tbd?' <span class="pill tbd">Fecha a confirmar</span>':""}</div>
  <div class="sp2">${(sp.groups||[]).map(g=>`<div><b>${esc(g.who)}</b><span>${esc(g.to)}</span></div>`).join("")}</div>${sp.notes?`<p class="note" style="margin:10px 0 0">${esc(sp.notes)}</p>`:""}</div>`}
+function dayDocs(day){const ds=(S.docs||[]).filter(x=>x.date===day);if(!ds.length)return"";
+ return `<div class="hero docbox"><div class="note">Entradas y reservas de este día</div><div class="docs">${ds.map(x=>`<button class="btn doc" data-doc="${esc(x.id)}">${esc(x.title)}${x.time?" · "+esc(x.time):""}</button>`).join("")}</div></div>`}
 function dayList(day,title){const es=entries(day).filter(e=>!e.it.split),isToday=day===today(),now=Date.now();
  const next=isToday?es.find(e=>e.ms>now):null;
  const groups=[];for(const e of es){const k=whoTxt(e.it.who);let g=groups.find(x=>x.k===k);if(!g){g={k,es:[]};groups.push(g)}g.es.push(e)}
  groups.sort((a,b)=>(a.k==="Todos"?0:1)-(b.k==="Todos"?0:1));
  const multi=groups.length>1||groups.length===1&&groups[0].k!=="Todos";
- return `<h2>${esc(title)}</h2><p class="sub">${esc(fmtDay(day))}${cityTxt(day)?" · <b>"+esc(cityTxt(day))+"</b>":""}</p>${splitBanner(day)}
+ return `<h2>${esc(title)}</h2>${""}<p class="sub">${esc(fmtDay(day))}${cityTxt(day)?" · <b>"+esc(cityTxt(day))+"</b>":""}</p>${splitBanner(day)}${dayDocs(day)}
  ${es.length?groups.map(g=>(multi?`<h3 class="grp">${g.k==="Todos"?"Todos juntos":"Lo que tienen que hacer "+esc(g.k)}</h3>`:"")+g.es.map(e=>rowHTML(e,{isToday,next})).join("")).join(""):`<div class="empty">No hay nada cargado para este día.</div>`}
  <div class="bar" style="margin-top:12px"><button class="btn" data-new="${day}">Agregar actividad</button><button class="btn ghost" data-wake="${day}">Agregar hora de despertarse</button></div>`}
 function vHoy(){const c=cfg(),t=today(),startMs=toMs(c.start,"00:00","America/Argentina/Buenos_Aires");let h="";
@@ -233,7 +240,8 @@ function vCal(){const c=cfg();let s=c.start,e=c.end;for(const it of S.items){if(
   h+=`</div>`;m++;if(m>12){m=1;y++}}
  return h}
 function vRes(){const its=S.items.filter(it=>mine(it)&&RES_TYPES.includes(it.type)).sort((a,b)=>toMs(a.date,a.time,a.tz)-toMs(b.date,b.time,b.tz));
- return `<h2>Reservas</h2><p class="sub">Vuelos, trenes, alojamientos y entradas con sus códigos.</p>`+(its.length?its.map(it=>`<div class="card" data-edit="${esc(it.id)}" style="cursor:pointer"><div class="line"><div><span class="pill">${esc(TN[it.type])}</span>${it.tbd?'<span class="pill tbd">A confirmar</span>':""}<div class="tt" style="font-weight:600;margin-top:4px">${esc(it.title)}</div>
+ const ds=[...(S.docs||[])].sort((a,b)=>(a.date+(a.time||"")).localeCompare(b.date+(b.time||"")));const byDay={};for(const x of ds)(byDay[x.date]=byDay[x.date]||[]).push(x);
+ return `<h2>Reservas</h2><p class="sub">Todos los PDF de entradas, pasajes y alojamientos, ordenados por día.</p>`+(ds.length?Object.entries(byDay).map(([dd,xs])=>`<h3>${esc(fmtDay(dd))}</h3>`+xs.map(x=>`<div class="card line"><div><b>${esc(x.title)}</b><div class="note">${x.time?esc(x.time)+" · ":""}${esc(whoTxt(x.who))}${x.pages>1?" · "+x.pages+" páginas":""}</div></div><button class="btn doc" data-doc="${esc(x.id)}">Ver</button></div>`).join("")).join(""):`<div class="empty">Todavía no hay PDF cargados.</div>`)+`<h2 style="margin-top:32px">Vuelos, trenes y alojamientos</h2>`+(its.length?its.map(it=>`<div class="card" data-edit="${esc(it.id)}" style="cursor:pointer"><div class="line"><div><span class="pill">${esc(TN[it.type])}</span>${it.tbd?'<span class="pill tbd">A confirmar</span>':""}<div class="tt" style="font-weight:600;margin-top:4px">${esc(it.title)}</div>
  <div class="note">${esc(shortDay(it.date))} ${esc(it.time||"")} (${esc(TZN[it.tz]||"")})${it.endDate?" → "+esc(shortDay(it.endDate))+" "+esc(it.endTime||"")+" ("+esc(TZN[it.endTz||it.tz]||"")+")":""}</div><div class="note">${esc(whoTxt(it.who))}${it.place?" · "+esc(it.place):""}</div></div>
  ${it.code?`<div style="text-align:right"><div class="code">${esc(it.code)}</div><button class="btn ghost" data-copy="${esc(it.code)}" style="margin-top:6px">Copiar</button></div>`:`<div class="note">Sin código</div>`}</div></div>`).join(""):`<div class="empty">Todavía no hay reservas.</div>`)+`<div class="bar" style="margin-top:12px"><button class="btn" data-new="${cfg().start}" data-ntype="vuelo">Agregar reserva</button></div>`}
 function vTickets(){const all=[...(cfg().tickets||[]),...TKX.map(x=>Object.assign({mine:true},x))],cats={};for(const t of all)(cats[t.cat||"Otros"]=cats[t.cat||"Otros"]||[]).push(t);
@@ -300,7 +308,7 @@ document.addEventListener("click",async ev=>{const t=ev.target.closest("[data-ed
  else if(t.dataset.delc)write(()=>db.collection("checklist").doc(t.dataset.delc).delete());
  else if(t.dataset.delco)setCfg({countries:cfg().countries.filter(c=>c!==t.dataset.delco)});
  else if(t.id==="addCoB"){const v=$("#addCo").value;if(v)setCfg({countries:[...cfg().countries,v]})}});
-document.addEventListener("keydown",ev=>{if(ev.key==="Enter"&&ev.target.matches(".row,.cal .c"))ev.target.click();if(ev.key==="Escape")close()});
+document.addEventListener("keydown",ev=>{if(ev.key==="Enter"&&ev.target.matches(".row,.cal .c"))ev.target.click();if(ev.key==="Escape"){close();$("#docv").classList.remove("on")}});
 document.addEventListener("change",ev=>{const t=ev.target;
  if(t.dataset.tk!==undefined){TK[t.dataset.tk]=t.value||"";saveTK();render();return}
  if(t.dataset.chk){DONE[t.dataset.chk]=t.checked;try{localStorage.setItem("viaje-done",JSON.stringify(DONE))}catch(e){}render()}else if(false){const x=S.checklist.find(c=>c.id===t.dataset.chk);if(x){const{id,...rest}=x;write(()=>db.collection("checklist").doc(id).set(Object.assign(rest,{done:t.checked})))}}
@@ -318,13 +326,24 @@ setInterval(()=>{if(!$("#ov").classList.contains("on")&&!document.activeElement.
 /* ---------- datos compartidos ---------- */
 render();
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+async function decBin(path){const r=await fetch(path,{cache:"no-store"}).catch(()=>caches?caches.match(path):null);if(!r||!r.ok)throw 0;const b=new Uint8Array(await r.arrayBuffer());
+ return crypto.subtle.decrypt({name:"AES-GCM",iv:b.slice(0,12)},KEY,b.slice(12))}
+let dvURLs=[];
+async function openDoc(id){const x=(S.docs||[]).find(z=>z.id===id);if(!x||!KEY)return;
+ dvURLs.forEach(u=>URL.revokeObjectURL(u));dvURLs=[];$("#dvT").textContent=x.title;$("#dvB").innerHTML=`<p class="note" style="text-align:center">Abriendo…</p>`;$("#docv").classList.add("on");
+ try{let h="";for(let p=1;p<=x.pages;p++){const buf=await decBin(`docs/${x.id}-${p}.bin`);const u=URL.createObjectURL(new Blob([buf],{type:"image/jpeg"}));dvURLs.push(u);h+=`<img src="${u}" alt="Página ${p} de ${esc(x.title)}">`}
+  $("#dvB").innerHTML=h+`<p class="note" style="text-align:center">Para escanear el QR, subí el brillo del teléfono.</p>`}catch(e){$("#dvB").innerHTML=`<p class="note" style="text-align:center">No se pudo abrir. La primera vez necesitás internet.</p>`}}
+document.addEventListener("click",async ev=>{const t=ev.target.closest("[data-doc],#dvX");if(!t)return;ev.stopPropagation();
+ if(t.id==="dvX"){$("#docv").classList.remove("on");dvURLs.forEach(u=>URL.revokeObjectURL(u));dvURLs=[];return}
+ openDoc(t.dataset.doc)},true);
+function prefetchDocs(){try{const t=today(),m=addDays(t,1);for(const x of (S.docs||[]))if(x.date===t||x.date===m)for(let p=1;p<=x.pages;p++)fetch(`docs/${x.id}-${p}.bin`).catch(()=>{})}catch(e){}}
 const u8=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),b64=a=>btoa(String.fromCharCode(...new Uint8Array(a)));
 let KEY=null,KSALT=null;
 async function derive(pw,salt,iter){const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
  return crypto.subtle.deriveKey({name:"PBKDF2",salt:u8(salt),iterations:iter,hash:"SHA-256"},base,{name:"AES-GCM",length:256},true,["decrypt"])}
 async function decrypt(enc,key){const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:u8(enc.iv)},key,u8(enc.ct));return JSON.parse(new TextDecoder().decode(pt))}
 async function fetchEnc(){const r=await fetch("data.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)throw 0;return r.json()}
-function apply(d){PEOPLE=(d.config&&d.config.people)||[];S.items=d.items||[];S.checklist=d.checklist||[];S.config=d.config||{};if(!$("#ov").classList.contains("on"))render()}
+function apply(d){S.docs=d.docs||[];setTimeout(prefetchDocs,1500);PEOPLE=(d.config&&d.config.people)||[];S.items=d.items||[];S.checklist=d.checklist||[];S.config=d.config||{};if(!$("#ov").classList.contains("on"))render()}
 async function load(){if(!KEY)return;try{const enc=await fetchEnc();if(enc.salt!==KSALT){lock();return}apply(await decrypt(enc,KEY))}catch(e){}}
 function lock(){KEY=null;try{localStorage.removeItem("viaje-key")}catch(e){}
  $("#lock").style.display="flex";$("#pw").value="";}
